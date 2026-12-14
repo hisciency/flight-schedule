@@ -7,7 +7,12 @@
 <section class="panel"><div class="bar"><button id="back" aria-label="이전 달">‹</button><h2 id="month"></h2><button id="forward" aria-label="다음 달">›</button></div><div class="calendar" id="calendar"></div><div class="legend" aria-label="일정 색상 안내"><span><i class="day-crew"></i>남편 비행</span><span><i class="day-mine"></i>내 여행</span><span><i class="day-both"></i>둘 다</span><span><i class="day-duty"></i>체류·대기</span><span><i class="day-off"></i>휴무</span><span><i class="day-empty"></i>일정 없음</span></div><div id="entries"></div><button id="open-roster" type="button">근무표 가져오기</button><p id="roster-saved" role="status"></p></section>
 <section class="card" id="hero" aria-label="홈 화면 위젯 미리보기"></section>
 <section class="panel pickup"><div class="bar"><h2>마중</h2><button id="delay">지연 +30분 체험</button></div><label>마중 갈 비행편<select id="pickup-flight"></select></label><div id="pickup"></div><label>도착 예정 몇 분 전에 출발할까요?<input id="lead" type="number" min="0" max="300" value="60"></label><p id="notice" role="status"></p></section>
-<footer><small>사진에서 읽은 시간이 확실한 편은 다음 비행과 마중에 반영돼요. 지연 버튼은 시뮬레이션이며, 실시간 운항 조회와 알림은 연결 전이에요.</small></footer></main>
+<section class="panel"><h2>지연·도착 알림</h2>
+<p><small>마중에서 고른 비행편을 알림 서버에 등록해요. 설치된 홈 화면 앱에서 설정하세요.</small></p>
+<details><summary>알림 서버 연결</summary><label>알림 서버 주소<input id="push-base" type="url" placeholder="https://"></label><label>연결 코드<input id="push-code" type="password" autocomplete="off"></label></details>
+<p><button class="primary" id="push-enable">선택한 편 알림 켜기</button> <button id="push-test">테스트 알림</button> <button id="push-refresh">공항 정보 새로고침</button> <button id="push-stop">알림 끄기</button></p>
+<p id="push-status" role="status"></p></section>
+<footer><small>사진에서 읽은 시간이 확실한 편은 다음 비행과 마중에 반영돼요. 지연 버튼은 시뮬레이션이며, 실시간 알림은 알림 서버 연결 후 사용할 수 있어요.</small></footer></main>
 <dialog id="editor"><form id="form"><div class="bar"><h2>비행편 추가</h2><button type="button" id="close">닫기</button></div><label>구분<select name="owner"><option value="mine">내 여행</option><option value="crew">남편</option></select></label><label>여행 이름 또는 메모<input name="trip" maxlength="60"></label><label>편명<input name="flight" placeholder="ZZ945" pattern="[A-Za-z0-9]{3,9}" required></label><div class="fields"><label>출발 공항<input name="from" placeholder="ICN" pattern="[A-Za-z]{3}" required></label><label>도착 공항<input name="to" placeholder="FRA" pattern="[A-Za-z]{3}" required></label></div><label>출발 일시 (한국 시간)<input name="departure" type="datetime-local" required></label><label>도착 일시 (한국 시간)<input name="arrival" type="datetime-local" required></label><button class="primary">저장</button></form></dialog>
 <dialog id="roster"><form id="roster-form">
 <div class="bar"><h2>근무표 가져오기</h2><button id="close-roster" type="button">닫기</button></div>
@@ -111,8 +116,13 @@ function scheduleFromRoster(months, zones) {
  }
  return {flights, pending:records.length-used.size};
 }
-let trackedPickup;
-const arrivalWithDelay = f => flightDate(f.arrival)+(trackedPickup && flightKey(f)===flightKey(trackedPickup)?delay*60000:0);
+let trackedPickup, livePickup;
+const arrivalWithDelay = f => {
+ const key=flightKey(f);
+ const live=livePickup?.key===key && Date.now()-Date.parse(livePickup.checkedAt)<30*60000 ? Date.parse(livePickup.estimated_in) : NaN;
+ const estimate=Number.isFinite(live)?live:flightDate(f.arrival);
+ return estimate+(trackedPickup && key===flightKey(trackedPickup)?delay*60000:0);
+};
 const flightLine = f => escapeText(f.flight+' · '+f.from+' → '+f.to+' · '+f.departure.slice(11)+'–'+time(arrivalWithDelay(f))+(f.arrival.slice(0,10)!==f.departure.slice(0,10)?' ('+short(f.arrival)+' 도착)':''));
 const touchesDay = (flight, date) => flight.departure.slice(0,10) <= date && flight.arrival.slice(0,10) >= date;
 const layoverCities = { SEA: '시애틀', MXP: '밀라노', CDG: '파리' };
@@ -514,6 +524,74 @@ qs('#roster-form').onsubmit = event => {
  qs('#roster-saved').textContent='월간표에 반영했어요. 출발·도착이 확인된 '+result.flights.length+'편을 연결했어요.'+(result.pending?' 출발 또는 도착을 확인할 항목 '+result.pending+'개는 월간표에서 확인할 수 있어요.':'');
  render();
 };
+try {qs('#push-base').value=localStorage.getItem('flight-push-base')||'';} catch {}
+function pushSettings() {
+ const url=new URL(qs('#push-base').value);
+ if(url.protocol!=='https:' || url.username || url.password || url.search || url.hash) throw Error('HTTPS 알림 서버 주소를 입력해 주세요.');
+ const code=qs('#push-code').value.trim();
+ if(!code) throw Error('서버에서 정한 연결 코드를 입력해 주세요.');
+ return {base:url.origin,code};
+}
+async function pushRequest(settings,path,data) {
+ const response=await fetch(settings.base+path,{
+   method:data?'POST':'GET',headers:{Authorization:'Bearer '+settings.code,...(data?{'Content-Type':'application/json'}:{})},
+   body:data?JSON.stringify(data):undefined
+ });
+ const payload=await response.json();
+ if(!response.ok)throw Error(payload.error||'알림 서버 연결을 확인해 주세요.');
+ return payload;
+}
+function pushKey(value) {
+ const bytes=atob((value+'='.repeat((4-value.length%4)%4)).replace(/-/g,'+').replace(/_/g,'/'));
+ return Uint8Array.from(bytes,ch=>ch.charCodeAt(0));
+}
+async function handlePush(action) {
+ const status=qs('#push-status');
+ const buttons=['#push-enable','#push-test','#push-stop','#push-refresh'].map(qs);
+ buttons.forEach(button=>button.disabled=true);
+ try {
+   if(!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window))
+     throw Error('아이폰 홈 화면에서 앱 아이콘을 눌러 다시 열어 주세요.');
+   const settings=pushSettings();
+   const flight=trackedPickup;
+   if(action==='track' && !flight)throw Error('마중에서 알림을 받을 비행편을 먼저 선택해 주세요.');
+   if((action==='track'||action==='test') && await Notification.requestPermission()!=='granted')
+     throw Error('아이폰 설정에서 이 웹앱의 알림 권한을 확인해 주세요.');
+   status.textContent='알림 서버에 연결 중이에요.';
+   await navigator.serviceWorker.register('./push-worker.js');
+   const registration=await navigator.serviceWorker.ready;
+   let subscription=await registration.pushManager.getSubscription();
+   if(action==='stop' && !subscription){status.textContent='등록된 알림이 없어요.';return;}
+   if(action==='status' && !subscription) throw Error('선택한 편 알림을 먼저 켜 주세요.');
+   if(!subscription) {
+     const {key}=await pushRequest(settings,'/key');
+     subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushKey(key)});
+   }
+   const request={subscription:subscription.toJSON()};
+   if(action==='track') Object.assign(request,{flight:flight.flight,from:flight.from,to:flight.to,
+     departure:flight.departure+'+09:00',arrival:flight.arrival+'+09:00',
+     lead:Math.trunc(Math.max(0,Math.min(300,Number(qs('#lead').value)||0)))});
+   const response=await pushRequest(settings,'/'+action,request);
+   if(action==='status') {
+     if(!response.status || !flight || response.flight!==flight.flight || response.departure!==flight.departure+'+09:00')
+       throw Error('선택한 편의 공항 정보가 아직 없어요.');
+     if(Date.now()-Date.parse(response.status.checkedAt)>=30*60000)
+       throw Error('최근 공항 정보가 없어요. 잠시 후 새로고침해 주세요.');
+     livePickup={key:flightKey(flight),...response.status};
+     render();
+     status.textContent=response.status.source+' · '+(response.status.status||'운항 정보 확인')+' · '+time(Date.parse(response.status.checkedAt))+' 기준';
+     return;
+   }
+   if(action==='stop') await subscription.unsubscribe();
+   try {localStorage.setItem('flight-push-base',settings.base);} catch {}
+   status.textContent=action==='track'?flight.flight+' 알림을 등록했어요.':action==='test'?'테스트 알림을 보냈어요.':'알림을 껐어요.';
+ } catch(error) {status.textContent=error.message||'알림 연결에 실패했어요.';}
+ finally {buttons.forEach(button=>button.disabled=false);}
+}
+qs('#push-enable').onclick=()=>handlePush('track');
+qs('#push-test').onclick=()=>handlePush('test');
+qs('#push-refresh').onclick=()=>handlePush('status');
+qs('#push-stop').onclick=()=>handlePush('stop');
 render();
 </script>
 </html>
