@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>비행 일정</title><meta name="theme-color" content="#eff3f9"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>비행 일정</title><meta name="theme-color" content="#eff3f9"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png?v=4">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eff3f9;color:#172945;font:16px system-ui,sans-serif}main{max-width:700px;margin:auto;padding:26px 18px 60px}header,.bar,.route,.modes{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{margin:0;font-size:28px}h2{font-size:19px;margin:0}p{line-height:1.5}small{color:#526780}button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padding:10px 13px;background:#e4ebf7;color:#153359}button.primary,button[aria-pressed=true]{background:#214f9a;color:white}.modes{justify-content:flex-start;margin:19px 0 12px}.card{margin-top:15px;padding:22px;border-radius:25px;background:#102b50;color:#fff}.card small{color:#c0d7fb}.route{margin:18px 0}.route strong{font-size:clamp(29px,9vw,46px);display:block;letter-spacing:.03em}.route div:last-child{text-align:right}.route span{color:#d5e7ff}.panel{background:white;margin-top:15px;padding:17px;border-radius:20px}.panel p{margin:9px 0}.pickup{background:#dbeee7;color:#124936}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:12px}.calendar b{text-align:center;color:#536987;font-size:12px} .calendar button{padding:6px 0;min-height:43px;border:1px solid #e4eaf2;border-radius:8px;font-size:13px;font-weight:650}.calendar button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #173c72}.calendar .calendar-day{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:68px;padding:5px 2px;gap:3px}.calendar-date{text-align:center;line-height:1.15}.calendar>b:nth-child(7n+1),.calendar>.calendar-day:nth-child(7n+1)>.calendar-date{color:#b3213a}.calendar>b:nth-child(7n),.calendar>.calendar-day:nth-child(7n)>.calendar-date{color:#164da4}.calendar-summary{display:block;border-radius:4px;padding:2px 1px;text-align:center;font-size:clamp(9px,2.5vw,11px);line-height:1.12;overflow:hidden}.calendar-summary strong,.calendar-summary small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.calendar-summary small{margin-top:1px;font-size:.92em;color:inherit}.summary-crew{background:#eaf3ff;color:#143d75}.summary-mine{background:#f3ecff;color:#482f83}.summary-duty{background:#fff2d9;color:#71440b}.summary-duty strong{white-space:normal;word-break:keep-all}.summary-off{background:#f6f8fb;color:#526072}#roster textarea{width:100%;font:inherit;padding:8px;border:1px solid #adbed6;border-radius:8px;resize:vertical}#roster p{margin:0;font-size:14px}#roster-preview{padding-left:22px;margin:0;overflow-wrap:anywhere}#roster-result{min-height:1.3em}.calendar-more{text-align:center;font-size:9px;line-height:1.05}.day-empty{background:#fff;color:#748298}.day-crew{background:#c9e0ff;color:#143d75}.day-mine{background:#d8cdf8;color:#482f83}.day-both{background:linear-gradient(135deg,#c9e0ff 50%,#d8cdf8 50%);color:#243759}.day-duty{background:#ffe0ac;color:#71440b}.day-off{background:#e9edf2;color:#526072}.legend{display:flex;flex-wrap:wrap;gap:7px 12px;margin:11px 0 4px;font-size:12px;color:#435671}.legend span{display:inline-flex;align-items:center;gap:4px}.legend i{width:12px;height:12px;border:1px solid #d7e0ed;border-radius:4px}.entry{padding:10px 0;border-top:1px solid #e9edf6}label{display:grid;gap:4px;font-size:14px}form{display:grid;gap:10px}input,select{min-width:0;width:100%;padding:8px;border:1px solid #adbed6;border-radius:8px;background:white}dialog{border:0;border-radius:22px;width:min(94vw,420px);max-height:90vh;padding:20px;color:#172945}dialog::backdrop{background:#102b5077}.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}summary{cursor:pointer}#notice{min-height:1.4em;font-size:14px}footer{margin-top:14px}
 </style>
@@ -63,6 +63,14 @@ function toEpoch(date, clock, zone) {
  const corrected=target-(local(target)-target);
  const stamp=target-(local(corrected)-corrected);
  return local(stamp)===target && local(stamp-3600000)!==target && local(stamp+3600000)!==target ? stamp : NaN;
+}
+const rosterFlightPattern = /^([A-Z0-9]{2})\s*(\d{2,4})\s+([A-Z]{3})\s*(\d{1,2}:\d{2})?\s*[-–—→]\s*([A-Z]{3})\s*(\d{1,2}:\d{2})?$/;
+function verifiedRosterLines(lines) {
+ return cleanRosterPhotoLines(lines.join('\n')).map(line=>line.toUpperCase()).filter(line=>{
+   const flight=line.match(rosterFlightPattern);
+   if(flight) return Boolean(flight[4] || flight[6]);
+   return /^(?:DO|ATDO|RDO|RESERVE|LO [A-Z]{3}|HM_[A-Z0-9]+(?:\s+[A-Z0-9 :–—-]+)?)$/.test(line);
+ });
 }
 function scheduleFromRoster(months, zones) {
  const records=[];
@@ -197,7 +205,7 @@ function render() {
  calendar.innerHTML = [...'일월화수목금토'].map(day=>'<b>'+day+'</b>').join('')+'<span></span>'.repeat(base.getUTCDay());
  for(let day=1;day<=new Date(Date.UTC(year,index+1,0)).getUTCDate();day++){
    const date = month+'-'+String(day).padStart(2,'0');
-   const imported = monthRoster[day];
+   const imported = monthRoster[day] && verifiedRosterLines(monthRoster[day]);
    const dayFlights = flights.filter(flight => touchesDay(flight, date) && (!imported || flight.owner !== 'crew' || !sample.includes(flight)));
    const importedSummaries = rosterSummaries(imported ?? []);
    const hasCrew = dayFlights.some(flight => flight.owner === 'crew') || importedSummaries.some(entry => entry.type === 'crew');
@@ -217,7 +225,7 @@ function render() {
    calendar.insertAdjacentHTML('beforeend','<button data-day="'+date+'" aria-label="'+description+'" aria-pressed="'+(selected===date)+'" class="calendar-day day-'+category+'"><span class="calendar-date">'+day+'</span>'+summary.html+'</button>');
  }
  const day = Number(selected.slice(-2));
- const imported = monthRoster[day];
+ const imported = monthRoster[day] && verifiedRosterLines(monthRoster[day]);
  const duty = !imported && mode!=='mine' && selected.startsWith('2026-12') ? duties[day] : '';
  const entries = flights.filter(flight => touchesDay(flight, selected) && (!imported || flight.owner !== 'crew' || !sample.includes(flight)));
  const rosterDetails = (imported ?? []).map(line => '<div class="entry">남편 · '+escapeText(dutyName(line))+'</div>').join('');
@@ -326,7 +334,7 @@ function loadPhotoEngine() {
 function cleanRosterPhotoLines(text) {
  const lines=[];
  for (const raw of text.split(/\r?\n/)) {
-   const line=raw.trim().replace(/^([A-Z]{2})O(?=\d{2,3}\b)/,(_, airline)=>airline+'0');
+   const line=raw.trim().replace(/^[‘’'"|]+\s*|\s*[‘’'"|]+$/g,'').replace(/^([A-Z]{2})O(?=\d{2,3}\b)/,(_, airline)=>airline+'0');
    if (!line || /^\d{1,2}$/.test(line)) continue;
    if (lines.length && /^(?:\d{1,2}:\d{2}|[A-Z]{3}\s+\d{1,2}:\d{2})\s*$/.test(line)) {
      lines[lines.length-1]+=' '+line;
@@ -445,10 +453,17 @@ qs('#preview-roster').onclick = () => {
  clearRosterReview();
  try {
    rosterDraft = parseRoster(qs('#roster-text').value, qs('#roster-month').value);
-   const days = Object.entries(rosterDraft);
+   const original=Object.entries(rosterDraft);
+   const days=original.map(([day,lines])=>[day,verifiedRosterLines(lines)]);
+   const omitted=original.reduce((count,[,lines],i)=>count+Math.max(0,cleanRosterPhotoLines(lines.join('\n')).length-days[i][1].length),0);
+   rosterDraft=Object.fromEntries(days);
+   if(!days.some(([,lines])=>lines.length)) {
+     rosterDraft=null;
+     throw Error('확인 가능한 일정이 없어요. 위 글에서 편명과 시간을 확인해 주세요.');
+   }
    qs('#roster-preview').innerHTML = days.map(([day, lines]) => '<li><strong>'+day+'일</strong> '+escapeText(lines.map(dutyName).join(' · ') || '일정 없음')+'</li>').join('');
    qs('#roster-preview').hidden = false;
-   qs('#roster-result').textContent = days.length+'일을 읽었어요. 확인 후 저장하면 표시된 날짜의 가져온 내용이 적용돼요.';
+   qs('#roster-result').textContent = days.length+'일을 읽었어요. '+(omitted ? '일정 형식이 아닌 '+omitted+'줄은 제외했어요. 필요하면 위 글을 수정하고 다시 확인해 주세요.' : '확인 후 저장해 주세요.');
    qs('#save-roster').disabled = false;
  } catch (error) {
    qs('#roster-result').textContent = error.message;
