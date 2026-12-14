@@ -1,0 +1,504 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>비행 일정</title><meta name="theme-color" content="#eff3f9"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f9;color:#172945;font:16px system-ui,sans-serif}main{max-width:700px;margin:auto;padding:26px 18px 60px}header,.bar,.route,.modes{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{margin:0;font-size:28px}h2{font-size:19px;margin:0}p{line-height:1.5}small{color:#526780}button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:12px;padding:10px 13px;background:#e4ebf7;color:#153359}button.primary,button[aria-pressed=true]{background:#214f9a;color:white}.modes{justify-content:flex-start;margin:19px 0 12px}.card{margin-top:15px;padding:22px;border-radius:25px;background:#102b50;color:#fff}.card small{color:#c0d7fb}.route{margin:18px 0}.route strong{font-size:clamp(29px,9vw,46px);display:block;letter-spacing:.03em}.route div:last-child{text-align:right}.route span{color:#d5e7ff}.panel{background:white;margin-top:15px;padding:17px;border-radius:20px}.panel p{margin:9px 0}.pickup{background:#dbeee7;color:#124936}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:12px}.calendar b{text-align:center;color:#536987;font-size:12px} .calendar button{padding:6px 0;min-height:43px;border:1px solid #e4eaf2;border-radius:8px;font-size:13px;font-weight:650}.calendar button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #173c72}.calendar .calendar-day{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:68px;padding:5px 2px;gap:3px}.calendar-date{text-align:center;line-height:1.15}.calendar>b:nth-child(7n+1),.calendar>.calendar-day:nth-child(7n+1)>.calendar-date{color:#b3213a}.calendar>b:nth-child(7n),.calendar>.calendar-day:nth-child(7n)>.calendar-date{color:#164da4}.calendar-summary{display:block;border-radius:4px;padding:2px 1px;text-align:center;font-size:clamp(9px,2.5vw,11px);line-height:1.12;overflow:hidden}.calendar-summary strong,.calendar-summary small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.calendar-summary small{margin-top:1px;font-size:.92em;color:inherit}.summary-crew{background:#eaf3ff;color:#143d75}.summary-mine{background:#f3ecff;color:#482f83}.summary-duty{background:#fff2d9;color:#71440b}.summary-duty strong{white-space:normal;word-break:keep-all}.summary-off{background:#f6f8fb;color:#526072}#roster textarea{width:100%;font:inherit;padding:8px;border:1px solid #adbed6;border-radius:8px;resize:vertical}#roster p{margin:0;font-size:14px}#roster-preview{padding-left:22px;margin:0;overflow-wrap:anywhere}#roster-result{min-height:1.3em}.calendar-more{text-align:center;font-size:9px;line-height:1.05}.day-empty{background:#fff;color:#748298}.day-crew{background:#c9e0ff;color:#143d75}.day-mine{background:#d8cdf8;color:#482f83}.day-both{background:linear-gradient(135deg,#c9e0ff 50%,#d8cdf8 50%);color:#243759}.day-duty{background:#ffe0ac;color:#71440b}.day-off{background:#e9edf2;color:#526072}.legend{display:flex;flex-wrap:wrap;gap:7px 12px;margin:11px 0 4px;font-size:12px;color:#435671}.legend span{display:inline-flex;align-items:center;gap:4px}.legend i{width:12px;height:12px;border:1px solid #d7e0ed;border-radius:4px}.entry{padding:10px 0;border-top:1px solid #e9edf6}label{display:grid;gap:4px;font-size:14px}form{display:grid;gap:10px}input,select{min-width:0;width:100%;padding:8px;border:1px solid #adbed6;border-radius:8px;background:white}dialog{border:0;border-radius:22px;width:min(94vw,420px);max-height:90vh;padding:20px;color:#172945}dialog::backdrop{background:#102b5077}.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}summary{cursor:pointer}#notice{min-height:1.4em;font-size:14px}footer{margin-top:14px}
+</style>
+<main><header><div><small>개인 비행 일정</small><h1>비행 일정</h1></div><button class="primary" id="add">＋ 일정 추가</button></header>
+<div class="modes" aria-label="일정 보기"><button data-mode="all" aria-pressed="true">전체</button><button data-mode="crew" aria-pressed="false">남편</button><button data-mode="mine" aria-pressed="false">내 여행</button></div>
+<section class="panel"><div class="bar"><button id="back" aria-label="이전 달">‹</button><h2 id="month"></h2><button id="forward" aria-label="다음 달">›</button></div><div class="calendar" id="calendar"></div><div class="legend" aria-label="일정 색상 안내"><span><i class="day-crew"></i>남편 비행</span><span><i class="day-mine"></i>내 여행</span><span><i class="day-both"></i>둘 다</span><span><i class="day-duty"></i>체류·대기</span><span><i class="day-off"></i>휴무</span><span><i class="day-empty"></i>일정 없음</span></div><div id="entries"></div><button id="open-roster" type="button">근무표 가져오기</button><p id="roster-saved" role="status"></p></section>
+<section class="card" id="hero" aria-label="홈 화면 위젯 미리보기"></section>
+<section class="panel pickup"><div class="bar"><h2>마중</h2><button id="delay">지연 +30분 체험</button></div><label>마중 갈 비행편<select id="pickup-flight"></select></label><div id="pickup"></div><label>도착 예정 몇 분 전에 출발할까요?<input id="lead" type="number" min="0" max="300" value="60"></label><p id="notice" role="status"></p></section>
+<footer><small>사진에서 읽은 시간이 확실한 편은 다음 비행과 마중에 반영돼요. 지연 버튼은 시뮬레이션이며, 실시간 운항 조회와 알림은 연결 전이에요.</small></footer></main>
+<dialog id="editor"><form id="form"><div class="bar"><h2>비행편 추가</h2><button type="button" id="close">닫기</button></div><label>구분<select name="owner"><option value="mine">내 여행</option><option value="crew">남편</option></select></label><label>여행 이름 또는 메모<input name="trip" maxlength="60"></label><label>편명<input name="flight" placeholder="ZZ945" pattern="[A-Za-z0-9]{3,9}" required></label><div class="fields"><label>출발 공항<input name="from" placeholder="ICN" pattern="[A-Za-z]{3}" required></label><label>도착 공항<input name="to" placeholder="FRA" pattern="[A-Za-z]{3}" required></label></div><label>출발 일시 (한국 시간)<input name="departure" type="datetime-local" required></label><label>도착 일시 (한국 시간)<input name="arrival" type="datetime-local" required></label><button class="primary">저장</button></form></dialog>
+<dialog id="roster"><form id="roster-form">
+<div class="bar"><h2>근무표 가져오기</h2><button id="close-roster" type="button">닫기</button></div>
+<p>근무표의 요일 제목과 날짜 칸 전체가 보이는 캡처를 선택하세요. 처음 읽을 때는 인터넷 연결이 필요해요.</p>
+<label>근무표 연월<input id="roster-month" type="month" required></label><label>표의 시간 기준<select id="roster-time"><option value="local">출발·도착 공항 현지 시간 (SLT)</option><option value="korea">한국 시간</option><option value="utc">UTC</option></select></label>
+<label>근무표 사진<input id="roster-photo" type="file" accept="image/*"></label>
+<button type="button" id="read-roster-photo">사진 전체 읽기</button>
+<label>읽은 일정 확인·수정 (직접 붙여넣기도 가능)<textarea id="roster-text" rows="7" maxlength="12000" required placeholder="3 ZZ101 ICN 21:20 – SEA 14:10&#10;LO SEA&#10;4 LO SEA&#10;18 ZZ203 GMP 16:20 – HND 18:35&#10;ZZ204 HND 20:05 – GMP 22:35"></textarea></label>
+<button type="button" id="preview-roster">날짜별로 확인</button>
+<p id="roster-result" role="status"></p><ol id="roster-preview" hidden></ol>
+<button id="save-roster" class="primary" disabled>확인한 일정 저장</button>
+</form></dialog>
+<script>
+const qs = s => document.querySelector(s);
+const escapeText = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const sample = [];
+const duties = {};
+let extra = [], rosters = {}, rosterZones = {}, pickupId = "";
+try { rosters = JSON.parse(localStorage.getItem('flight-preview-rosters') || '{}') || {}; } catch {}
+try { extra = JSON.parse(localStorage.getItem('flight-preview-entries') || '[]'); } catch {}
+try {
+ const savedRoster = JSON.parse(localStorage.getItem('flight-roster-import') || 'null');
+ if (savedRoster) ({rosters, rosterZones} = savedRoster);
+} catch {}
+try { pickupId = localStorage.getItem('flight-pickup-choice') || ''; } catch {}
+let mode = 'all', month, selected, delay = 0;
+
+const flightDate = value => Date.parse(value + '+09:00');
+const time = stamp => new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(stamp);
+const short = value => value.slice(5,10).replace('-','.');
+const sortFlights = (a,b) => a.departure.localeCompare(b.departure);
+const allVisible = flights => flights.filter(f => mode === 'all' || f.owner === mode).sort(sortFlights);
+const dateOnly = value => value.slice(0,10);
+const flightKey = flight => [flight.flight,flight.from,flight.to,flight.departure].join('|');
+const airports = {
+ ICN:'Asia/Seoul',GMP:'Asia/Seoul',PUS:'Asia/Seoul',CJU:'Asia/Seoul',
+ HND:'Asia/Tokyo',NRT:'Asia/Tokyo',KIX:'Asia/Tokyo',FUK:'Asia/Tokyo',
+ SEA:'America/Los_Angeles',SFO:'America/Los_Angeles',LAX:'America/Los_Angeles',
+ JFK:'America/New_York',BOS:'America/New_York',ATL:'America/New_York',ORD:'America/Chicago',
+ MXP:'Europe/Rome',FCO:'Europe/Rome',CDG:'Europe/Paris',FRA:'Europe/Berlin',LHR:'Europe/London',
+ AMS:'Europe/Amsterdam',HKG:'Asia/Hong_Kong',TPE:'Asia/Taipei',PVG:'Asia/Shanghai',
+ SIN:'Asia/Singapore',BKK:'Asia/Bangkok',DXB:'Asia/Dubai',SYD:'Australia/Sydney'
+};
+const kstMinute = stamp => new Date(stamp+9*3600000).toISOString().slice(0,16);
+selected=kstMinute(Date.now()).slice(0,10);
+month=selected.slice(0,7);
+const nextDate = (date, shift) => new Date(Date.parse(date+'T00:00:00Z')+shift*86400000).toISOString().slice(0,10);
+function toEpoch(date, clock, zone) {
+ if(!zone || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock)) return NaN;
+ const target=Date.parse(date+'T'+clock+':00Z');
+ const format=new Intl.DateTimeFormat('sv-SE',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const local=stamp=>Date.parse(format.format(stamp).replace(' ','T')+':00Z');
+ const corrected=target-(local(target)-target);
+ const stamp=target-(local(corrected)-corrected);
+ return local(stamp)===target && local(stamp-3600000)!==target && local(stamp+3600000)!==target ? stamp : NaN;
+}
+function scheduleFromRoster(months, zones) {
+ const records=[];
+ for(const [key, days] of Object.entries(months)) {
+   for(const [day, lines] of Object.entries(days)) {
+     const date=key+'-'+day.padStart(2,'0');
+     for(const line of cleanRosterPhotoLines(lines.join('\n'))) {
+       const match=line.toUpperCase().match(/^([A-Z0-9]{2})\s*(\d{2,4})\s+([A-Z]{3})\s*(\d{1,2}:\d{2})?\s*[-–—→]\s*([A-Z]{3})\s*(\d{1,2}:\d{2})?$/);
+       if (!match) continue;
+       const [, airline,number,from,dep,to,arr]=match;
+       const basis=zones[key] || 'local';
+       const zone=airport=>basis==='korea'?'Asia/Seoul':basis==='utc'?'UTC':airports[airport];
+       records.push({flight:airline+number,from,to,dep:dep?.padStart(5,'0'),arr:arr?.padStart(5,'0'),date,zoneFrom:zone(from),zoneTo:zone(to),basis});
+     }
+   }
+ }
+ records.sort((a,b)=>a.date.localeCompare(b.date));
+ const flights=[];
+ const used=new Set();
+ for(const [index,record] of records.entries()) {
+   if(!record.dep) continue;
+   const departure=toEpoch(record.date,record.dep,record.zoneFrom);
+   if(!Number.isFinite(departure)) continue;
+   let arrival;
+   if(record.arr) {
+     arrival=[-1,0,1,2].map(shift=>toEpoch(nextDate(record.date,shift),record.arr,record.zoneTo))
+       .find(stamp=>stamp>departure && stamp-departure<24*3600000);
+   } else {
+     const indexOfArrival=records.findIndex((item,i)=>!used.has(i) && !item.dep && item.arr && item.flight===record.flight && item.from===record.from && item.to===record.to && item.basis===record.basis && item.date>=record.date && item.date<=nextDate(record.date,2));
+     if(indexOfArrival<0) continue;
+     const item=records[indexOfArrival];
+     arrival=toEpoch(item.date,item.arr,item.zoneTo);
+     if(arrival>departure && arrival-departure<24*3600000) used.add(indexOfArrival);
+   }
+   if(!(arrival>departure && arrival-departure<24*3600000)) continue;
+   used.add(index);
+   flights.push({flight:record.flight,from:record.from,to:record.to,departure:kstMinute(departure),arrival:kstMinute(arrival),owner:'crew',trip:''});
+ }
+ return {flights, pending:records.length-used.size};
+}
+let trackedPickup;
+const arrivalWithDelay = f => flightDate(f.arrival)+(trackedPickup && flightKey(f)===flightKey(trackedPickup)?delay*60000:0);
+const flightLine = f => escapeText(f.flight+' · '+f.from+' → '+f.to+' · '+f.departure.slice(11)+'–'+time(arrivalWithDelay(f))+(f.arrival.slice(0,10)!==f.departure.slice(0,10)?' ('+short(f.arrival)+' 도착)':''));
+const touchesDay = (flight, date) => flight.departure.slice(0,10) <= date && flight.arrival.slice(0,10) >= date;
+const layoverCities = { SEA: '시애틀', MXP: '밀라노', CDG: '파리' };
+function dutyName(code) {
+ const airport = code.slice(3);
+ return code.startsWith('LO ') ? (layoverCities[airport] ?? airport) + ' 체류' : code;
+}
+function rosterSummaries(lines) {
+ return lines.map(line => {
+   const flight = line.match(/^([A-Z0-9]{2}\s?\d{2,4})\b/i);
+   const code = line.toUpperCase();
+   if (flight) {
+     const stamp = line.match(/\b\d{1,2}:\d{2}\b/);
+     return {title: flight[1].replace(/\s/g, '').toUpperCase(), detail: stamp ? stamp[0] : '', type: 'crew'};
+   }
+   if (/^LO [A-Z]{3}$/.test(code)) return {title: dutyName(code), detail: '', type: 'duty'};
+   if (/^(DO|RDO|ATDO)$/.test(code)) return {title: '휴무', detail: '', type: 'off'};
+   if (/^(RESERVE\b|HM_)/.test(code)) return {title: '대기', detail: '', type: 'duty'};
+   return {title: line, detail: '', type: 'crew'};
+ });
+}
+function calendarSummaries(dayFlights, dutyCode, date, rosterLines) {
+ const summaries = dayFlights.map(flight => {
+   const departing = flight.departure.startsWith(date);
+   const arriving = flight.arrival.startsWith(date);
+   const detail = departing ? flight.departure.slice(11) + ' 출' :
+     arriving ? flight.arrival.slice(11) + ' 도' : '운항';
+   return { title: flight.flight, detail, type: flight.owner };
+ });
+ if (dutyCode) {
+   const off = ['DO', 'ATDO', 'RDO'].includes(dutyCode);
+   const layover = dutyCode.startsWith('LO ');
+   const standby = dutyCode.startsWith('HM_');
+   summaries.push({
+     title: off ? '휴무' : layover ? dutyName(dutyCode) : '대기',
+     detail: standby ? dutyCode.split(' ')[1].slice(0,5) + ' 시작' : '',
+     type: off ? 'off' : 'duty'
+   });
+ }
+ summaries.unshift(...rosterSummaries(rosterLines));
+ const visible = summaries.slice(0,2).map(({title,detail,type}) =>
+   '<span class="calendar-summary summary-' + type + '"><strong>' + escapeText(title) +
+   '</strong>' + (detail ? '<small>' + escapeText(detail) + '</small>' : '') + '</span>'
+ ).join('');
+ const more = summaries.length > 2 ? '<span class="calendar-more">+' + (summaries.length - 2) + '건</span>' : '';
+ return { html: visible + more, accessible: summaries.map(({title,detail}) => [title,detail].filter(Boolean).join(' ')).join(', ') };
+}
+function render() {
+ const usable = scheduleFromRoster(rosters,rosterZones);
+ const realFlights = [...new Map([...usable.flights,...extra].map(f=>[flightKey(f),f])).values()];
+ const cutoff = Date.now();
+ const cardFlights = realFlights.length ? realFlights : sample;
+ const flights = allVisible([...sample,...extra]);
+ const visibleCards = allVisible(cardFlights);
+ const upcoming = visibleCards.filter(f => flightDate(f.departure)>=cutoff);
+ const f = upcoming[0];
+ const previous = f && visibleCards.filter(x => x.departure < f.departure).at(-1);
+ const following = upcoming[1];
+ const pickupOptions=cardFlights.filter(f=>f.owner==='crew' && airports[f.to]==='Asia/Seoul' && flightDate(f.arrival)>=cutoff).sort(sortFlights);
+ const defaultPickup=pickupOptions[0];
+ const nextPickup=pickupOptions.find(flight=>flightKey(flight)===pickupId) ?? defaultPickup;
+ if(!nextPickup || !trackedPickup || flightKey(nextPickup)!==flightKey(trackedPickup)) {
+   delay=0;
+   qs('#delay').textContent='지연 +30분 체험';
+ }
+ trackedPickup=nextPickup;
+ qs('#pickup-flight').innerHTML=pickupOptions.length ? pickupOptions.map(flight=>{
+   const value=flightKey(flight);
+   return '<option value="'+escapeText(value)+'"'+(flight===trackedPickup?' selected':'')+'>'+flightLine(flight)+'</option>';
+ }).join('') : '<option>예정된 국내 도착편 없음</option>';
+ qs('#pickup-flight').disabled=!trackedPickup;
+ qs('#delay').disabled=!trackedPickup;
+ qs('#lead').disabled=!trackedPickup;
+ if (f) {
+   const hours = Math.floor((flightDate(f.departure)-cutoff)/3600000);
+   const arrival = time(arrivalWithDelay(f));
+   qs('#hero').innerHTML = '<small>다음 비행 · '+short(f.departure)+' · 한국 시간</small><div class="route"><div><strong>'+escapeText(f.from)+'</strong><span>'+f.departure.slice(11)+' 출발</span></div><span aria-hidden="true">✈</span><div><strong>'+escapeText(f.to)+'</strong><span>'+arrival+' 도착 예정</span></div></div><h2>'+escapeText(f.flight)+(hours>=24?' · 출발까지 '+Math.floor(hours/24)+'일 '+hours%24+'시간':' · 출발까지 '+hours+'시간')+'</h2>'+(previous?'<p><small>이전 '+flightLine(previous)+'</small></p>':'')+(following?'<p><small>이후 '+flightLine(following)+'</small></p>':'');
+ } else qs('#hero').innerHTML = '<h2>예정된 비행이 없어요</h2><p>근무표를 가져오거나 일정 추가에서 여행편을 넣어보세요.</p>';
+ const arrival = trackedPickup ? arrivalWithDelay(trackedPickup) : NaN;
+ const rawLead = Number(qs('#lead').value);
+ const lead = Number.isFinite(rawLead) ? Math.max(0,Math.min(300,rawLead)) : 60;
+ qs('#pickup').innerHTML = trackedPickup
+   ? '<p><strong>'+escapeText(trackedPickup.flight+' · '+trackedPickup.to)+' '+time(arrival)+' 도착 예정</strong>'+(delay?' · '+delay+'분 지연':'')+'</p><p>마중 출발 <strong>'+time(arrival-lead*60000)+'</strong></p>'
+   : '<p>마중을 계산할 국내 도착편이 없어요.</p>';
+ const base = new Date(month+'-01T00:00:00Z');
+ const year = base.getUTCFullYear(), index = base.getUTCMonth();
+ qs('#month').textContent = year+'년 '+(index+1)+'월';
+ const calendar = qs('#calendar');
+ const monthRoster = mode === 'mine' ? {} : (rosters[month] ?? {});
+ calendar.innerHTML = [...'일월화수목금토'].map(day=>'<b>'+day+'</b>').join('')+'<span></span>'.repeat(base.getUTCDay());
+ for(let day=1;day<=new Date(Date.UTC(year,index+1,0)).getUTCDate();day++){
+   const date = month+'-'+String(day).padStart(2,'0');
+   const imported = monthRoster[day];
+   const dayFlights = flights.filter(flight => touchesDay(flight, date) && (!imported || flight.owner !== 'crew' || !sample.includes(flight)));
+   const importedSummaries = rosterSummaries(imported ?? []);
+   const hasCrew = dayFlights.some(flight => flight.owner === 'crew') || importedSummaries.some(entry => entry.type === 'crew');
+   const hasMine = dayFlights.some(flight => flight.owner === 'mine');
+   const dutyCode = !imported && mode !== 'mine' && month === '2026-12' ? duties[day] : '';
+   let category = 'empty', label = '일정 없음';
+   if (hasCrew && hasMine) [category, label] = ['both', '남편 비행과 내 여행'];
+   else if (hasCrew) [category, label] = ['crew', '남편 비행'];
+   else if (hasMine) [category, label] = ['mine', '내 여행'];
+   else if (dutyCode) {
+     const isOff = ['DO', 'ATDO', 'RDO'].includes(dutyCode);
+     [category, label] = isOff ? ['off', '휴무'] : ['duty', '체류 또는 대기'];
+   }
+   if (category === 'empty' && importedSummaries.length) category = importedSummaries.some(entry => entry.type === 'duty') ? 'duty' : 'off';
+   const summary = calendarSummaries(dayFlights, dutyCode, date, imported ?? []);
+   const description = escapeText(day + '일, ' + (summary.accessible || label));
+   calendar.insertAdjacentHTML('beforeend','<button data-day="'+date+'" aria-label="'+description+'" aria-pressed="'+(selected===date)+'" class="calendar-day day-'+category+'"><span class="calendar-date">'+day+'</span>'+summary.html+'</button>');
+ }
+ const day = Number(selected.slice(-2));
+ const imported = monthRoster[day];
+ const duty = !imported && mode!=='mine' && selected.startsWith('2026-12') ? duties[day] : '';
+ const entries = flights.filter(flight => touchesDay(flight, selected) && (!imported || flight.owner !== 'crew' || !sample.includes(flight)));
+ const rosterDetails = (imported ?? []).map(line => '<div class="entry">남편 · '+escapeText(dutyName(line))+'</div>').join('');
+ qs('#entries').innerHTML = '<p><strong>'+short(selected)+'</strong></p>' + rosterDetails + (duty?'<div class="entry">남편 · '+escapeText(dutyName(duty))+'</div>':'') + entries.map(x=>'<div class="entry">'+(x.owner==='mine'?'내 여행':'남편')+' · '+flightLine(x)+(x.trip?' · '+escapeText(x.trip):'')+'</div>').join('') + (!duty&&!entries.length&&!rosterDetails?'<div class="entry">등록된 일정이 없어요.</div>':'');
+}
+document.querySelectorAll('[data-mode]').forEach(button=>button.onclick=()=>{
+ mode=button.dataset.mode;
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+ render();
+});
+qs('#calendar').onclick = e => { const button=e.target.closest('[data-day]'); if(button){selected=button.dataset.day;render();} };
+function shiftMonth(step){
+ const date=new Date(month+'-01T00:00:00Z');
+ date.setUTCMonth(date.getUTCMonth()+step);
+ month=date.toISOString().slice(0,7);selected=month+'-01';render();
+}
+qs('#back').onclick=()=>shiftMonth(-1);
+qs('#forward').onclick=()=>shiftMonth(1);
+qs('#lead').oninput=render;
+qs('#pickup-flight').onchange=event=>{
+ pickupId=event.target.value;
+ try { localStorage.setItem('flight-pickup-choice',pickupId); } catch {}
+ qs('#notice').textContent='';
+ render();
+};
+qs('#delay').onclick=()=>{
+ if(!trackedPickup)return;
+ delay=delay?0:30;
+ qs('#delay').textContent=delay?'예정 시간으로 복원':'지연 +30분 체험';
+ render();
+ qs('#notice').textContent=delay?'알림 예시 · 도착이 30분 늦어져 마중 시간이 바뀌었어요.':'예정 시간으로 복원했어요.';
+};
+qs('#add').onclick=()=>qs('#editor').showModal();
+qs('#close').onclick=()=>qs('#editor').close();
+qs('#form').onsubmit=e=>{
+ e.preventDefault();
+ const f=Object.fromEntries(new FormData(e.target));
+ const arrivalField=e.target.elements.arrival;
+ if(flightDate(f.arrival)<=flightDate(f.departure)){
+   arrivalField.setCustomValidity('도착은 출발보다 늦어야 해요.');
+   arrivalField.reportValidity();
+   return;
+ }
+ for(const key of ['flight','from','to'])f[key]=f[key].toUpperCase();
+ extra.push(f);
+ try {localStorage.setItem('flight-preview-entries',JSON.stringify(extra));} catch {}
+ selected=f.departure.slice(0,10);month=selected.slice(0,7);
+ if(mode!=='all' && mode!==f.owner)qs('[data-mode="'+f.owner+'"]').click();
+ e.target.reset();qs('#editor').close();render();
+};
+qs('#form').addEventListener('input',()=>qs('#form').elements.arrival.setCustomValidity(''));
+function findRosterGrid({data, width, height}, weekCount) {
+ const step = Math.max(1, Math.round(width/320));
+ const blue = (x, y) => {
+   const i = (y*width+x)*4;
+   return data[i]<48 && data[i+1]<65 && data[i+2]>55 && data[i+2]>data[i]+40;
+ };
+ const bars = [];
+ for (let y=0; y<height; y++) {
+   const hits = [];
+   for(let x=0; x<width; x+=step) if(blue(x,y)) hits.push(x);
+   if (hits.length*step < width*.63) continue;
+   const last = bars.at(-1);
+   if (last && y-last.end<=3) {
+     last.end = y;
+     last.left = Math.min(last.left, hits[0]);
+     last.right = Math.max(last.right, hits.at(-1));
+   } else bars.push({start:y, end:y, left:hits[0], right:hits.at(-1)});
+ }
+ const header = bars.sort((a,b)=>(b.end-b.start)-(a.end-a.start))[0];
+ if (!header || header.end-header.start<height*.012) throw Error('요일 제목을 찾지 못했어요. 파란 요일 줄이 포함된 원본 캡처인지 확인해 주세요.');
+ const widthOfGrid = header.right-header.left+step;
+ const rules = [];
+ for(let y=header.end+1; y<height; y++) {
+   let hits=0, probes=0;
+   for(let x=header.left+step; x<header.right-step; x+=step*2) {
+     const i=(y*width+x)*4;
+     const r=data[i], g=data[i+1], b=data[i+2];
+     if(r>=165 && r<=231 && Math.max(r,g,b)-Math.min(r,g,b)<=12) hits++;
+     probes++;
+   }
+   if(hits<probes*.60) continue;
+   const last=rules.at(-1);
+   if(last && y-last.end<=2) last.end=y;
+   else rules.push({start:y,end:y});
+ }
+ const rowEdges=[header.end+1];
+ for(const rule of rules) {
+   if(rule.start-rowEdges.at(-1)>=widthOfGrid*.045) rowEdges.push(rule.end+1);
+   if(rowEdges.length===weekCount+1) break;
+ }
+ if(rowEdges.length!==weekCount+1) throw Error('주차별 구분선을 찾지 못했어요. 연월과 캡처의 마지막 주가 맞는지 확인해 주세요.');
+ return {left:header.left, width:widthOfGrid, rowEdges, dateStrip:Math.round((header.end-header.start+1)*.78)};
+}
+let photoEngine;
+function loadPhotoEngine() {
+ if(!photoEngine) photoEngine=new Promise((resolve,reject)=>{
+   const script=document.createElement('script');
+   script.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+   script.onload=()=>resolve(window.Tesseract);
+   script.onerror=()=>{script.remove();photoEngine=null;reject(Error('사진 인식 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'));};
+   document.head.append(script);
+ });
+ return photoEngine;
+}
+function cleanRosterPhotoLines(text) {
+ const lines=[];
+ for (const raw of text.split(/\r?\n/)) {
+   const line=raw.trim().replace(/^([A-Z]{2})O(?=\d{2,3}\b)/,(_, airline)=>airline+'0');
+   if (!line || /^\d{1,2}$/.test(line)) continue;
+   if (lines.length && /^(?:\d{1,2}:\d{2}|[A-Z]{3}\s+\d{1,2}:\d{2})\s*$/.test(line)) {
+     lines[lines.length-1]+=' '+line;
+   } else lines.push(line);
+ }
+ return lines;
+}
+function grayBadge(cell, context) {
+ const {data}=context.getImageData(0,0,cell.width,cell.height);
+ const rows=[];
+ for(let y=0;y<cell.height;y++){
+   const i=(y*cell.width+Math.min(85,cell.width-1))*4;
+   const [r,g,b]=[data[i],data[i+1],data[i+2]];
+   if(r>125 && r<190 && Math.max(r,g,b)-Math.min(r,g,b)<11) rows.push(y);
+ }
+ if (rows.length<8) return null;
+ const crop=document.createElement('canvas');
+ crop.width=Math.min(110,cell.width);
+ crop.height=rows.at(-1)-rows[0]+1;
+ crop.getContext('2d').drawImage(cell,0,rows[0],crop.width,crop.height,0,0,crop.width,crop.height);
+ return crop;
+}
+async function readRosterPicture(file, rosterMonth, progress) {
+ if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rosterMonth)) throw Error('사진의 연월을 먼저 선택해 주세요.');
+ const [year, monthNumber]=rosterMonth.split('-').map(Number);
+ const first=new Date(rosterMonth+'-01T00:00:00Z').getUTCDay();
+ const days=new Date(Date.UTC(year,monthNumber,0)).getUTCDate();
+ const weeks=Math.ceil((first+days)/7);
+ const source=document.createElement('canvas');
+ const context=source.getContext('2d',{willReadFrequently:true});
+ const url=URL.createObjectURL(file);
+ try {
+   const picture=new Image();
+   picture.src=url;
+   await picture.decode();
+   const scale=Math.min(1,2600/picture.naturalWidth);
+   source.width=Math.round(picture.naturalWidth*scale);
+   source.height=Math.round(picture.naturalHeight*scale);
+   context.drawImage(picture,0,0,source.width,source.height);
+ } finally { URL.revokeObjectURL(url); }
+ const grid=findRosterGrid(context.getImageData(0,0,source.width,source.height),weeks);
+ const tool=await loadPhotoEngine();
+ const worker=await tool.createWorker('eng');
+ try {
+   await worker.setParameters({tessedit_pageseg_mode:'6'});
+   const cell=document.createElement('canvas');
+   const scratch=cell.getContext('2d');
+   const results=[];
+   for(let day=1;day<=days;day++) {
+     progress(day,days);
+     const position=first+day-1;
+     const row=Math.floor(position/7), column=position%7;
+     const x=Math.round(grid.left+grid.width*column/7)+3;
+     const y=grid.rowEdges[row]+grid.dateStrip;
+     const w=Math.floor(grid.width/7)-6, h=grid.rowEdges[row+1]-y-3;
+     cell.width=w;cell.height=h;
+     scratch.drawImage(source,x,y,w,h,0,0,w,h);
+     const {data:{text}}=await worker.recognize(cell);
+     let lines=cleanRosterPhotoLines(text);
+     if (!lines.length) {
+       const badge=grayBadge(cell,scratch);
+       if (badge) {
+         await worker.setParameters({tessedit_pageseg_mode:'7'});
+         const result=await worker.recognize(badge);
+         await worker.setParameters({tessedit_pageseg_mode:'6'});
+         const code=result.data.text.trim().toUpperCase().replace(/0/g,'O');
+         if (/^(DO|RDO|ATDO)$/.test(code)) lines=[code];
+       }
+     }
+     results.push([day,...lines].join('\n'));
+   }
+   return results.join('\n');
+ } finally { await worker.terminate(); }
+}
+let readingRoster = false;
+let rosterDraft = null;
+function parseRoster(text, rosterMonth) {
+ if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rosterMonth)) throw Error('연월을 확인해 주세요.');
+ const [year, calendarMonth] = rosterMonth.split('-').map(Number);
+ const limit = new Date(Date.UTC(year, calendarMonth, 0)).getUTCDate();
+ const result = {};
+ let day = null;
+ for (const line of text.split(/\n/).map(x => x.trim()).filter(Boolean)) {
+   const heading = line.match(/^(\d{1,2})(?:일)?(?:\s+|[.)–—-]\s*|$)(.*)$/);
+   if (heading) {
+     day = Number(heading[1]);
+     if (day < 1 || day > limit) throw Error(day+'일은 선택한 달에 없어요.');
+     result[day] ??= [];
+     const content = heading[2].trim();
+     if (content) result[day].push(content);
+   } else {
+     if (day === null) throw Error('첫 줄에 날짜를 넣어 주세요. 예: 3 ZZ101 ICN 21:20');
+     result[day].push(line);
+   }
+ }
+ if (!Object.values(result).some(lines => lines.length)) throw Error('날짜와 일정이 있는 글을 넣어 주세요.');
+ return result;
+}
+function clearRosterReview() {
+ rosterDraft = null;
+ qs('#save-roster').disabled = true;
+ qs('#roster-preview').hidden = true;
+ qs('#roster-result').textContent = '';
+}
+qs('#open-roster').onclick = () => {
+ qs('#roster-month').value = month;
+ qs('#roster-time').value = rosterZones[month] || 'local';
+ qs('#roster-text').value = '';
+ qs('#roster-photo').value = '';
+ clearRosterReview();
+ qs('#roster').showModal();
+};
+qs('#close-roster').onclick = () => qs('#roster').close();
+qs('#roster-form').addEventListener('input', clearRosterReview);
+qs('#preview-roster').onclick = () => {
+ clearRosterReview();
+ try {
+   rosterDraft = parseRoster(qs('#roster-text').value, qs('#roster-month').value);
+   const days = Object.entries(rosterDraft);
+   qs('#roster-preview').innerHTML = days.map(([day, lines]) => '<li><strong>'+day+'일</strong> '+escapeText(lines.map(dutyName).join(' · ') || '일정 없음')+'</li>').join('');
+   qs('#roster-preview').hidden = false;
+   qs('#roster-result').textContent = days.length+'일을 읽었어요. 확인 후 저장하면 표시된 날짜의 가져온 내용이 적용돼요.';
+   qs('#save-roster').disabled = false;
+ } catch (error) {
+   qs('#roster-result').textContent = error.message;
+ }
+};
+qs('#read-roster-photo').onclick = async () => {
+ const file=qs('#roster-photo').files[0];
+ if (!file) { qs('#roster-result').textContent='근무표 사진을 먼저 선택해 주세요.'; return; }
+ if (readingRoster) return;
+ clearRosterReview();
+ readingRoster=true;
+ const controls=['#read-roster-photo','#roster-photo','#roster-month','#roster-time','#roster-text','#preview-roster','#close-roster'].map(qs);
+ controls.forEach(control=>control.disabled=true);
+ try {
+   qs('#roster-result').textContent='사진에서 날짜 칸을 찾는 중이에요.';
+   const text=await readRosterPicture(file,qs('#roster-month').value,(day,total)=>{
+     qs('#roster-result').textContent=day+'일 읽는 중 ('+day+'/'+total+')';
+   });
+   qs('#roster-text').value=text;
+   qs('#preview-roster').onclick();
+ } catch (error) {
+   qs('#roster-result').textContent=error.message || '사진을 읽지 못했어요. 캡처와 연월을 확인해 주세요.';
+ } finally {
+   controls.forEach(control=>control.disabled=false);
+   readingRoster=false;
+ }
+};
+qs('#roster').addEventListener('cancel',event=>{if(readingRoster)event.preventDefault();});
+qs('#roster-form').onsubmit = event => {
+ event.preventDefault();
+ if (!rosterDraft) return;
+ const rosterMonth = qs('#roster-month').value;
+ const updated = {...rosters, [rosterMonth]: {...rosters[rosterMonth], ...rosterDraft}};
+ const zones = {...rosterZones, [rosterMonth]:qs('#roster-time').value};
+ try {
+   localStorage.setItem('flight-roster-import', JSON.stringify({rosters:updated,rosterZones:zones}));
+ } catch {
+   qs('#roster-result').textContent = '이 브라우저에서 일정을 저장할 수 없어요. Safari에서 다시 열어 주세요.';
+   return;
+ }
+ rosters = updated;
+ rosterZones = zones;
+ month = rosterMonth;
+ selected = month+'-'+Object.keys(rosterDraft)[0].padStart(2,'0');
+ if (mode === 'mine') qs('[data-mode="all"]').click();
+ qs('#roster').close();
+ const result=scheduleFromRoster({[rosterMonth]:updated[rosterMonth]},zones);
+ qs('#roster-saved').textContent='월간표에 반영했어요. 출발·도착이 확인된 '+result.flights.length+'편을 연결했어요.'+(result.pending?' 출발 또는 도착을 확인할 항목 '+result.pending+'개는 월간표에서 확인할 수 있어요.':'');
+ render();
+};
+render();
+</script>
+</html>
