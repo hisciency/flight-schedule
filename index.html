@@ -12,8 +12,8 @@ nav{display:flex;margin-top:16px;padding:4px;background:#dfe8f4;border-radius:16
 #legs{max-height:320px;overflow:auto}#legs div{border-top:1px solid #e1eaf3;padding:10px 0;font-size:14px;line-height:1.6}
 #months{display:flex;align-items:end;height:126px;gap:3px;text-align:center;font-size:11px;color:#49637e;margin:10px 0}#months div{flex:1}#months i{display:block;background:#5a88cf;margin:4px auto;border-radius:5px;width:76%}
 #logbook>label,#conn label:has(#remember){display:flex;align-items:center;gap:8px;font-size:15px}#future,#remember{margin:0;accent-color:#1b65ae;height:19px;width:19px!important}
-</style>
-<main><header><div><small>개인 비행 일정</small><h1>비행 일정</h1></div><button class="primary" id="add">＋ 일정 추가</button></header>
+.family{margin:14px 0;padding:14px;background:white;border-radius:16px;font-size:14px}.family summary{cursor:pointer;font-weight:650}.family summary span{float:right;color:#15675e}.family small{line-height:1.6}#famMsg{margin-bottom:6px;color:#214f9a}#famStop[hidden]{display:none}</style>
+<main><header><div><small>우리의 비행 일정</small><h1>비행 일정</h1></div><button class="primary" id="add">＋ 내 기기에 추가</button></header>
 <nav><button id="sched" aria-pressed="true">월간 일정</button><button id="log" aria-pressed="false">비행 기록 · 지도</button></nav>
 <div id="logbook">
 <div class="bar"><select id="person" aria-label="비행 기록 대상"><option value="crew">남편</option><option value="mine">내 여행</option><option value="all">둘 다</option></select><select id="year" aria-label="연도"></select></div>
@@ -26,6 +26,17 @@ nav{display:flex;margin-top:16px;padding:4px;background:#dfe8f4;border-radius:16
 <section class="panel"><h2 id="monthTitle">월별 비행 편수</h2><div id="months"></div><small id="notes"></small></section>
 <p><small>한국 시간 기준 · 출발일로 연도와 월을 구분해요 · 시간은 일정표의 출발부터 도착까지, 거리는 공항 간 대권거리로 계산해요. 귀국과 환승도 도착 도시로 세요. 실제 탑승이나 운항 완료 여부는 확인하지 않아요.</small></p>
 <small>지도 Natural Earth · 공항 자료 airportsdata · 기기에서 계산</small></div>
+<details class="family" id="family">
+<summary>가족 근무표 <span id="famLabel">공유 꺼짐</span></summary>
+<p>두 아이폰에서 근무표의 비행·체류·대기·휴무를 함께 봐요. 원본 사진, 직접 추가한 편과 메모, 알림 설정은 공유하지 않아요.</p>
+<label>가족 연결 코드<input type="password" id="famCode" autocomplete="off" placeholder="기존 알림용 48자리 코드"></label>
+<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:auto;margin:0" id="famSave"> 이 아이폰에서 코드 기억하기</label>
+<small>체크하면 사이트 저장 공간에 코드가 남아요. 개인 기기에서만 사용하세요. 공유 중에는 앱을 열거나 근무표를 저장할 때, 화면이 열린 동안 1분마다 동기화해요.</small>
+<p><button class="primary" id="famStart">공유 시작</button> <button id="famStop" hidden>이 기기 공유 중지</button></p>
+<div id="famMsg" role="status" style="white-space:pre-line"></div>
+<small>공유를 중지해도 이미 받은 근무표는 유지돼요. 알림 받을 편은 각자 등록하세요.</small>
+</details>
+<dialog id="compare"><h2>수정한 근무표가 달라요</h2><p>겹치는 항목마다 사용할 내용을 선택하세요. 선택한 내용이 두 기기에 반영돼요.</p><div id="options" style="max-height:48vh;overflow:auto"></div><p><button id="defer">나중에</button> <button id="resolve" class="primary">선택한 내용 적용</button></p></dialog>
 <div class="modes" aria-label="일정 보기"><button data-mode="all" aria-pressed="true">전체</button><button data-mode="crew" aria-pressed="false">남편</button><button data-mode="mine" aria-pressed="false">내 여행</button></div>
 <section class="panel"><div class="bar"><button id="back" aria-label="이전 달">‹</button><h2 id="month"></h2><button id="forward" aria-label="다음 달">›</button></div><div class="calendar" id="calendar"></div><div class="legend" aria-label="일정 색상 안내"><span><i class="day-crew"></i>남편 비행</span><span><i class="day-mine"></i>내 여행</span><span><i class="day-both"></i>둘 다</span><span><i class="day-duty"></i>체류·대기</span><span><i class="day-off"></i>휴무</span><span><i class="day-empty"></i>일정 없음</span></div><div id="entries"></div><button id="open-roster" type="button">근무표 가져오기</button><p id="roster-saved" role="status"></p></section>
 <section class="card" id="hero" aria-label="홈 화면 위젯 미리보기"></section>
@@ -554,6 +565,7 @@ qs('#roster-form').onsubmit = event => {
  selected = month+'-'+Object.keys(rosterDraft)[0].padStart(2,'0');
  if (mode === 'mine') qs('[data-mode="all"]').click();
  qs('#roster').close();
+ familySync();
  const result=scheduleFromRoster({[rosterMonth]:updated[rosterMonth]},zones);
  qs('#roster-saved').textContent='월간표에 반영했어요. 출발·도착이 확인된 '+result.flights.length+'편을 연결했어요.'+(result.pending?' 출발 또는 도착을 확인할 항목 '+result.pending+'개는 월간표에서 확인할 수 있어요.':'');
  render();
@@ -699,7 +711,7 @@ qs('#merge').onclick=()=>{
  try{localStorage.setItem(rosterKey,JSON.stringify({rosters:next.rosters,rosterZones:next.rosterZones}))}
  catch(e){if(old===null)localStorage.removeItem(entriesKey);else localStorage.setItem(entriesKey,old);throw e}
  }catch{status.textContent='저장 공간을 확인한 뒤 다시 시도하세요.';return}
- ({rosters,rosterZones,extra}=next);inventory();render();status.textContent='새 일정을 추가했어요. 달력에서 해당 달을 확인하세요.';
+ ({rosters,rosterZones,extra}=next);inventory();render();familySync();status.textContent='새 일정을 추가했어요. 달력에서 해당 달을 확인하세요.';
 };
 })();
 const server='https://flight-schedule-alerts.nerong0411.workers.dev',remember=qs('#remember'),reg=qs('#reg'),secretBox=qs('#push-code'),secretName='flight-device-code';
@@ -811,6 +823,132 @@ function switchTab(book){
 }
 qs('#log').onclick=()=>switchTab(true);qs('#sched').onclick=()=>switchTab(false);
 qs('#add').addEventListener('click',()=>switchTab(false));
+
+const familySync=(()=>{
+const panel=qs('#family'),field=qs('#famCode'),save=qs('#famSave'),start=qs('#famStart'),stop=qs('#famStop'),label=qs('#famLabel'),msg=qs('#famMsg'),dialog=qs('#compare');
+const enabled='family-active-v1',saved='family-secret-v1',baseKey='family-baseline-v1';
+let on=false,busy=false,again=false,paused=false,active='',pending=null;
+function ui(){start.textContent=on?'지금 동기화':'공유 시작';stop.hidden=!on}
+function say(title,detail=''){label.textContent=title;msg.textContent=detail;ui()}
+function snap(){
+ const result={};
+ for(const [m,days] of Object.entries(rosters)){
+   const rows={};
+   for(const [day,lines] of Object.entries(days)){
+     const safe=verifiedRosterLines(lines);
+     if(safe.length!==lines.length)throw Error(m+' 근무표에 확인이 필요한 항목이 있어요. 원본은 유지했어요.');
+     rows[day]=safe;
+   }
+   result[m]={zone:rosterZones[m]||'local',rows};
+ }
+ return result;
+}
+const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+function merge(a,b,base,decisions={}){
+ const merged={},conflicts=[];
+ const pick=(key,x,y,z)=>{
+   if(y===undefined||equal(x,y))return x;
+   if(x===undefined||equal(x,z))return y;
+   if(equal(y,z))return x;
+   if(!decisions[key])conflicts.push({key,x,y});
+   return decisions[key]==='remote'?y:x;
+ };
+ for(const m of new Set([...Object.keys(a),...Object.keys(b)])){
+   const x=a[m],y=b[m],z=base[m];
+   if(!x||!y||x.zone!==y.zone){merged[m]=pick(m,x,y,z);continue}
+   const rows={};
+   for(const d of new Set([...Object.keys(x.rows),...Object.keys(y.rows)]))rows[d]=pick(m+'-'+d.padStart(2,'0'),x.rows[d],y.rows[d],z?.rows[d]);
+   merged[m]={zone:x.zone,rows};
+ }
+ return {merged,conflicts};
+}
+const utf=new TextEncoder();
+async function cryptKey(code){
+ const hash=await crypto.subtle.digest('SHA-256',utf.encode('family-roster/v1/'+code));
+ return crypto.subtle.importKey('raw',hash,'AES-GCM',false,['encrypt','decrypt']);
+}
+async function seal(data,code){
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const buf=await crypto.subtle.encrypt({name:'AES-GCM',iv},await cryptKey(code),utf.encode(JSON.stringify(data)));
+ const all=new Uint8Array(buf.byteLength+12);all.set(iv);all.set(new Uint8Array(buf),12);
+ let s='';for(let i=0;i<all.length;i+=8192)s+=String.fromCharCode(...all.subarray(i,i+8192));
+ return btoa(s);
+}
+async function unseal(payload,code){
+ try{
+ const all=Uint8Array.from(atob(payload),x=>x.charCodeAt(0));
+ const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:all.slice(0,12)},await cryptKey(code),all.slice(12));
+ const data=JSON.parse(new TextDecoder().decode(bytes));
+ for(const [m,v] of Object.entries(data)){
+ if(!/^\d{4}-(0[1-9]|1[012])$/.test(m)||!['local','korea','utc'].includes(v.zone))throw Error();
+ for(const [d,ls] of Object.entries(v.rows))if(!/^([1-9]|[12]\d|3[01])$/.test(d)||!Array.isArray(ls)||!ls.every(l=>typeof l==='string')||!equal(ls,verifiedRosterLines(ls)))throw Error();
+ }
+ return data;
+ }catch{throw Error('공유 근무표를 열지 못했어요. 최초 연결 코드와 백업을 확인하세요.')}
+}
+async function call(code,input){
+ const r=await fetch(server+'/family',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+code},body:JSON.stringify(input),signal:AbortSignal.timeout(18000)});
+ if(r.status===409)return null;
+ if(!r.ok)throw Error(r.status===401?'연결 코드를 확인하세요.':r.status===404?'Cloudflare에 가족용 서버 파일을 먼저 배포하세요.':'공유 요청 실패 ('+r.status+')');
+ return r.json();
+}
+function compare(conflicts,rev,local){
+ paused=true;pending={rev,local,conflicts};say('선택 필요','동기화를 눌러 겹친 내용을 확인하세요.');
+ const desc=v=>Array.isArray(v)?v.join(' · ')||'일정 없음':v.zone+' 기준 · '+Object.entries(v.rows).map(([d,l])=>d+'일 '+l.join(' ')).join(' / ');
+ qs('#options').replaceChildren(...conflicts.map(({key,x,y},i)=>{
+ const el=document.createElement('div');el.style.marginBottom='20px';el.textContent=key+(key.length===7?' · 시간 기준이 달라 월 전체를 선택해요':'');
+ for(const [value,name,v] of [['local','이 아이폰',x],['remote','공유본',y]]){
+ const l=document.createElement('label'),r=document.createElement('input');r.type='radio';r.style.width='auto';r.name='choice'+i;r.value=value;l.append(r,' '+name+' · '+desc(v));el.append(l)}
+ return el;
+ }));
+ dialog.showModal();
+}
+qs('#defer').onclick=()=>dialog.close();
+qs('#resolve').onclick=()=>{
+ const choices={};for(const [i,c] of pending.conflicts.entries()){
+ const sel=qs('input[name=choice'+i+']:checked');if(!sel){alert('모든 항목을 선택해 주세요.');return}choices[c.key]=sel.value}
+ dialog.close();sync(true,{...pending,choices});
+};
+async function sync(manual=false,resolution=null){
+ if(!manual&&(!on||paused||!active||document.hidden))return;
+ if(busy){again=true;return}if(qs('#roster').open||qs('#review').open)return;
+ const code=manual?field.value.trim():active;
+ if(!/^[A-Za-z0-9_-]{24,128}$/.test(code)){say('코드 필요','연결 코드를 입력하세요.');panel.open=true;return}
+ if(!on&&!confirm('이 아이폰의 전체 근무표를 서버에 저장하고 가족과 공유할까요? 직접 입력한 여행편과 메모는 제외돼요.'))return;
+ busy=true;start.disabled=stop.disabled=field.disabled=save.disabled=true;
+ try{
+ const local=snap(),base=JSON.parse(localStorage.getItem(baseKey)||'{}');
+ const data=await call(code,{op:'read'});
+ const remote=data.rev?await unseal(data.payload,code):{};
+ if(!equal(snap(),local)||qs('#roster').open||qs('#review').open){if(manual)say('다시 시도','편집 후 동기화하세요.');again=true;return}
+ if(manual){active=code;on=true;paused=false;localStorage.setItem(enabled,'1');if(save.checked)localStorage.setItem(saved,code);else localStorage.removeItem(saved)}
+ const {merged,conflicts}=merge(local,remote,base,resolution?.rev===data.rev&&equal(resolution?.local,local)?resolution.choices:{});
+ if(conflicts.length){compare(conflicts,data.rev,local);return}
+ if(!equal(Object.fromEntries(Object.entries(merged).sort(([a],[b])=>a.localeCompare(b))),Object.fromEntries(Object.entries(remote).sort(([a],[b])=>a.localeCompare(b))))){
+ const payload=await seal(merged,code);
+ if(payload.length>1390000)throw Error('공유 용량을 초과했어요. 먼저 백업하세요.');
+ if(!await call(code,{op:'save',rev:data.rev,payload})){again=true;return}
+ }
+ if(!equal(snap(),local)){again=true;return}
+ if(qs('#roster').open||qs('#review').open){again=true;return}if(!equal(merged,local)){
+ const r={},z={};for(const [m,v] of Object.entries(merged)){r[m]=v.rows;z[m]=v.zone}
+ localStorage.setItem('flight-roster-import',JSON.stringify({rosters:r,rosterZones:z}));
+ rosters=r;rosterZones=z;render();if(qs('main').classList.contains('showbook'))showBook();
+ qs('#inventory').textContent='근무표 '+Object.keys(rosters).length+'개월 · 직접 추가 '+extra.length+'편';
+ }
+ localStorage.setItem(baseKey,JSON.stringify(merged));
+ say('✓ '+time(Date.now())+' 동기화',Object.keys(merged).length+'개월 공유 중 · '+(save.checked?'코드 기억 중':'앱을 다시 열면 코드를 입력해 주세요.'));
+ }catch(e){say('동기화 보류',e.message+' · 기기 일정을 확인하고 다시 시도하세요.');if(manual)panel.open=true}
+ finally{busy=false;start.disabled=stop.disabled=field.disabled=save.disabled=false;if(again){again=false;setTimeout(()=>sync(),2000)}}
+}
+start.onclick=()=>sync(true);
+stop.onclick=()=>{on=false;active='';paused=false;field.value='';save.checked=false;localStorage.removeItem(enabled);localStorage.removeItem(saved);say('공유 꺼짐','자동 동기화를 중지했어요. 서버와 기기의 근무표는 유지돼요.')};
+save.onchange=()=>{if(!save.checked)localStorage.removeItem(saved);msg.textContent=save.checked?'동기화에 성공하면 기억해요.':'저장한 가족 코드를 지웠어요.'};
+try{on=localStorage.getItem(enabled)==='1';active=on?localStorage.getItem(saved)||'':'';field.value=active;save.checked=!!active;ui();if(on){say('연결 확인 중');if(active)sync();else say('코드 필요','연결 코드를 입력하고 동기화하세요.')}}catch{}
+setInterval(()=>sync(),60000);
+document.addEventListener('visibilitychange',()=>sync());window.addEventListener('online',()=>sync());
+return ()=>{if(on){say('변경 대기','동기화 후 상대방에게 반영돼요.');sync()}}
+})();
 
 render();
 </script>
