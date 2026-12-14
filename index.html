@@ -12,6 +12,15 @@
 <details><summary>알림 서버 연결</summary><label>알림 서버 주소<input id="push-base" type="url" placeholder="https://"></label><label>연결 코드<input id="push-code" type="password" autocomplete="off"></label></details>
 <p><button class="primary" id="push-enable">선택한 편 알림 켜기</button> <button id="push-test">테스트 알림</button> <button id="push-refresh">공항 정보 새로고침</button> <button id="push-stop">알림 끄기</button></p>
 <p id="push-status" role="status"></p></section>
+<section class="panel"><h2>일정 백업·복원</h2>
+<p id="inventory"></p>
+<button class="primary" id="exportData">백업 파일 만들기</button> <button id="importData">파일에서 복원</button>
+<input type="file" id="backupFile" hidden accept=".json,application/json" style="display:none">
+<p><small>근무표와 직접 추가한 비행편을 담아요. 사진과 알림 설정은 제외돼요. 파일에 일정이 그대로 보이니 개인 폴더에 보관하세요.</small></p>
+<p id="backupStatus" role="status"></p></section>
+<dialog id="review"><h2>복원 전 확인</h2><p id="when"></p><div id="counts" style="max-height:30vh;overflow:auto;line-height:1.8"></div>
+<p id="mergeInfo"></p><small>같은 날짜의 근무표와 같은 사람의 동일한 출발편은 현재 일정을 유지해요. 시간 기준이 다른 달의 근무표는 건너뛰어요. 알림 등록은 바뀌지 않아요.</small>
+<p><button id="cancelMerge">취소</button> <button class="primary" id="merge">새 일정만 추가</button></p></dialog>
 <footer><small>사진에서 읽은 시간이 확실한 편은 다음 비행과 마중에 반영돼요. 지연 버튼은 시뮬레이션이며, 실시간 알림은 알림 서버 연결 후 사용할 수 있어요.</small></footer></main>
 <dialog id="editor"><form id="form"><div class="bar"><h2>비행편 추가</h2><button type="button" id="close">닫기</button></div><label>구분<select name="owner"><option value="mine">내 여행</option><option value="crew">남편</option></select></label><label>여행 이름 또는 메모<input name="trip" maxlength="60"></label><label>편명<input name="flight" placeholder="ZZ945" pattern="[A-Za-z0-9]{3,9}" required></label><div class="fields"><label>출발 공항<input name="from" placeholder="ICN" pattern="[A-Za-z]{3}" required></label><label>도착 공항<input name="to" placeholder="FRA" pattern="[A-Za-z]{3}" required></label></div><label>출발 일시 (한국 시간)<input name="departure" type="datetime-local" required></label><label>도착 일시 (한국 시간)<input name="arrival" type="datetime-local" required></label><button class="primary">저장</button></form></dialog>
 <dialog id="roster"><form id="roster-form">
@@ -592,6 +601,81 @@ qs('#push-enable').onclick=()=>handlePush('track');
 qs('#push-test').onclick=()=>handlePush('test');
 qs('#push-refresh').onclick=()=>handlePush('status');
 qs('#push-stop').onclick=()=>handlePush('stop');
+(()=>{
+const status=qs('#backupStatus'),file=qs('#backupFile'),review=qs('#review');
+const entriesKey='flight-preview-entries', rosterKey='flight-roster-import';
+const inventory=()=>qs('#inventory').textContent='근무표 '+Object.keys(rosters).length+'개월 · 직접 추가 '+extra.length+'편';
+inventory();
+for(const id of ['#form','#roster-form'])qs(id).addEventListener('submit',inventory);
+const snapshot=()=>({rosters,rosterZones,extra});
+qs('#exportData').onclick=async()=>{
+ const now=new Date(),data={format:'flight-schedule-v1',saved:now.toISOString(),...snapshot()};
+ const out=new File([JSON.stringify(data)],'FlightSchedule-'+new Date(+now+32400000).toISOString().slice(0,19).replace(/:/g,'-')+'.json',{type:'application/json'});
+ try{
+ if(navigator.share&&navigator.canShare?.({files:[out]})){
+ await navigator.share({files:[out]});
+ }else download();
+ }catch(e){if(e.name==='AbortError'){status.textContent='저장을 취소했어요.';return;}download()}
+ function download(){const a=document.createElement('a');a.href=URL.createObjectURL(out);a.download=out.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+ status.textContent='파일 앱이나 다운로드 폴더에서 '+out.name+' 저장 여부를 확인하세요.';
+};
+const object=o=>o&&typeof o==='object'&&!Array.isArray(o);
+const validMonth=m=>/^\d{4}-(0[1-9]|1[012])$/.test(m);
+const check=b=>{if(!b)throw Error('파일 형식을 확인해 주세요.')};
+const stamp=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s)&&Number.isFinite(Date.parse(s+'Z'))&&new Date(s+'Z').toISOString().slice(0,16)===s;
+let plan;
+qs('#importData').onclick=()=>{file.value='';file.click()};
+qs('#cancelMerge').onclick=()=>review.close();
+file.onchange=async()=>{
+ const input=file.files[0];if(!input)return;
+ status.textContent='';plan=null;
+ try{
+ check(input.size<=12*1024*1024);
+ const data=JSON.parse(await input.text());
+ check(data.format==='flight-schedule-v1'&&object(data.rosters)&&object(data.rosterZones)&&Array.isArray(data.extra)&&Number.isFinite(Date.parse(data.saved)));
+ const original=JSON.stringify(snapshot()),next=JSON.parse(original);
+ const counts={},skipped=[];
+ let days=0,added=0;
+ const count=m=>counts[m]??={days:0,flights:0};
+ for(const [m,rows] of Object.entries(data.rosters)){
+ check(validMonth(m)&&object(rows));
+ const zone=data.rosterZones[m]??'local';
+ check(['local','korea','utc'].includes(zone));
+ const mismatch=next.rosters[m]&&(next.rosterZones[m]||'local')!==zone;
+ if(mismatch)skipped.push(m);
+ for(const [d,lines] of Object.entries(rows)){
+ check(/^[1-9]\d?$/.test(d)&&+d<=new Date(Date.UTC(+m.slice(0,4),+m.slice(5),0)).getUTCDate()&&Array.isArray(lines)&&lines.every(l=>typeof l==='string'&&l.length<=12000));
+ count(m).days++;
+ if(mismatch||next.rosters[m]?.[d]?.length||!lines.length)continue;
+ (next.rosters[m]??={})[d]=lines;next.rosterZones[m]=zone;days++;
+ }
+ }
+ const key=f=>f.owner+'|'+flightKey(f),seen=new Set(extra.map(key));
+ for(const f of data.extra){
+ check(object(f)&&['crew','mine'].includes(f.owner)&&typeof f.trip==='string'&&f.trip.length<=60&&typeof f.flight==='string'&&/^[A-Z0-9]{3,9}$/.test(f.flight)&&[f.from,f.to].every(s=>typeof s==='string'&&/^[A-Z]{3}$/.test(s))&&stamp(f.departure)&&stamp(f.arrival)&&f.arrival>f.departure);
+ count(f.departure.slice(0,7)).flights++;
+ if(!seen.has(key(f))){seen.add(key(f));next.extra.push(f);added++}
+ }
+ qs('#when').textContent=new Date(data.saved).toLocaleString('ko-KR')+' 백업';
+ qs('#counts').replaceChildren(...Object.keys(counts).sort().map(m=>{const el=document.createElement('div');el.textContent=m+' · 근무표 '+counts[m].days+'일 · 직접 추가 '+counts[m].flights+'편';return el}));
+ qs('#mergeInfo').textContent='추가할 근무표 '+days+'일 · 직접 추가 '+added+'편'+(skipped.length?' / 시간 기준이 다른 달 '+skipped.join(', '):'');
+ qs('#merge').disabled=!(days+added);
+ plan={original,next};review.showModal();
+ }catch{status.textContent='복원하지 않았어요. 이 앱에서 만든 JSON 파일인지 확인하세요.'}
+};
+qs('#merge').onclick=()=>{
+ review.close();
+ if(!plan||plan.original!==JSON.stringify(snapshot())){status.textContent='일정이 변경됐어요. 파일을 다시 선택하세요.';return}
+ const next=plan.next;plan=null;
+ try{
+ const old=localStorage.getItem(entriesKey);
+ localStorage.setItem(entriesKey,JSON.stringify(next.extra));
+ try{localStorage.setItem(rosterKey,JSON.stringify({rosters:next.rosters,rosterZones:next.rosterZones}))}
+ catch(e){if(old===null)localStorage.removeItem(entriesKey);else localStorage.setItem(entriesKey,old);throw e}
+ }catch{status.textContent='저장 공간을 확인한 뒤 다시 시도하세요.';return}
+ ({rosters,rosterZones,extra}=next);inventory();render();status.textContent='새 일정을 추가했어요. 달력에서 해당 달을 확인하세요.';
+};
+})();
 render();
 </script>
 </html>
